@@ -42,6 +42,43 @@ def test_hosted_dns_names_require_scoped_project_and_exact_host(tmp_path):
     for origin in (APP+'/',APP+'/path','http://localhost:3000'):
         with pytest.raises(ValueError):settings(tmp_path,url,origin)
 
+
+def test_cli_scan_supports_default_json_and_summary_format(tmp_path, monkeypatch, capsys):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    sample = {
+        'framework': 'next-app',
+        'target': 'app/layout.tsx',
+        'spaces': ['general', 'bugs', 'billing'],
+        'rules': [{'prefix': '/billing', 'space': 'billing'}, {'prefix': '/', 'space': 'general'}],
+        'evidence': ['app/layout.tsx', 'app/billing/page.tsx'],
+    }
+    monkeypatch.setattr(cli, 'scan', lambda _repo: sample)
+
+    base = ['--repo', str(repo), '--data-home', str(tmp_path / 'data'), 'scan']
+    assert cli.main(base) == 0
+    assert json.loads(capsys.readouterr().out) == sample
+
+    assert cli.main([*base, '--format', 'summary']) == 0
+    summary = capsys.readouterr().out
+    assert 'Framework: next-app' in summary
+    assert 'Target: app/layout.tsx' in summary
+    assert '/billing -> billing' in summary
+    assert 'Limitations:' in summary
+
+    sample_static = {
+        'framework': 'static',
+        'target': 'index.html',
+        'spaces': ['general', 'bugs'],
+        'rules': [{'prefix': '/', 'space': 'general'}],
+        'evidence': ['index.html'],
+    }
+    monkeypatch.setattr(cli, 'scan', lambda _repo: sample_static)
+    assert cli.main([*base, '--format', 'summary']) == 0
+    static_summary = capsys.readouterr().out
+    assert 'Framework: static' in static_summary
+    assert 'index.html only' in static_summary
+
 def test_only_exact_hosted_fallback_can_be_approved(tmp_path,monkeypatch):
     url='https://www.growthsent.com/p/'+PID;cfg=settings(tmp_path,url)
     data={'project':PID,'app_origin':APP,'support_origin':None,'support_page_url':url+'/full/'}
