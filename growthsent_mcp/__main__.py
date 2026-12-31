@@ -413,7 +413,10 @@ def main(argv: list[str] | None = None) -> int:
     apply.add_argument("fingerprint")
     apply.add_argument("--mode", choices=["overlay","overlay_and_page"], required=True)
     apply.add_argument("--confirm", action="store_true", required=True)
-    commands.add_parser("verify").add_argument("--mode", choices=["overlay","overlay_and_page"],required=True)
+    verify = commands.add_parser("verify")
+    verify.add_argument("--mode", choices=["overlay","overlay_and_page"],required=True)
+    verify.add_argument("--check", action="store_true",
+                        help="Exit 1 unless ready_for_site_test is true. Does not verify real-site delivery.")
     remove=commands.add_parser("remove");remove.add_argument("fingerprint");remove.add_argument("--confirm",action="store_true",required=True)
     commands.add_parser("mcp").add_argument("--allow-apply", action="store_true")
     args = p.parse_args(argv)
@@ -443,6 +446,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(format_scan_summary(result))
             else:
                 print(json.dumps(result,indent=2,ensure_ascii=False))
+            if args.command == "verify" and args.check and not result["ready_for_site_test"]:
+                return 1
         return 0
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"GrowthSent: {exc}",file=sys.stderr)
