@@ -111,6 +111,41 @@ assert.match(html,/Synthetic request for support/);assert.match(html,/receipt.tx
 await act('flag');assert.match(html,/>Unstar</);assertCount('inbox',2,1);await act('read');assert.match(html,/Mark unread/);assertCount('inbox',2,0);
 await save(form('mail-ticket',{space:'bugs'}));await nav(location.hash);if(hard){assert.match(run('reader()'),/Internal note/);await save(form('reply',{body:'Investigating locally'}));assert.match(run('reader()'),/Investigating locally/);assert.doesNotMatch(run('reader()'),/Send reply/);assert.equal((await (await via(server+'/outbox')).json()).deliveries.length,0)}
 await nav(url+'inbox');await act('',{mailId:mid});await act('move');assertCount('inbox',1,0);assertCount('archive',1,0);await nav(url+'archive');await act('',{mailId:mid});await act('trash');assertCount('archive',0,0);assertCount('trash',1,0);await nav(url+'trash');await act('',{mailId:mid});await act('restore');assertCount('trash',0,0);assertCount('inbox',2,0);await nav(url+'inbox');assert.equal(run('mail.rows[0].id'),mid);assert.match(html,/Unread only/);assert.match(html,/Starred only/);await save(form('mail-search',{starred:'on'}));assert.equal(run('mail.rows.length'),1);await save(form('mail-search',{unread:'on'}));assert.equal(run('mail.rows.length'),0);await save(form('mail-search',{}));assert.equal(run('mail.rows[0].id'),mid);
+// Empty results with active search filters.
+for(const filters of [
+ {q:'nonexistent-message'},
+ {sender:'missing@fixture.test'},
+ {subject:'nonexistent-subject'},
+ {unread:'on'},
+ {after:'2099-01-01'},
+ {before:'2000-01-01'}
+]){
+ await save(form('mail-search',filters));
+ assert.equal(run('mail.rows.length'),0);
+ assert.match(html,/No messages match this search/);
+}
+await save(form('mail-search',{}));
+assert.equal(run('mail.rows.length'),2);
+
+// A mailbox-only filter can exclude all messages.
+await nav(url+'settings');
+await save(form('mail-box',{address:'empty@studio.test'}));
+await nav(url+'inbox');
+assert.equal(run('mail.rows.length'),2);
+run("mail.box='empty@studio.test'");
+await run('fetchMailList()');
+assert.equal(run('mail.rows.length'),0);
+assert.match(html,/No messages match this search/);
+run("mail.box=''");
+await run('fetchMailList()');
+assert.equal(run('mail.rows.length'),2);
+
+// An unfiltered empty folder retains its original message.
+await nav(url+'drafts');
+assert.equal(run('mail.rows.length'),0);
+assert.match(html,/Nothing in Drafts yet/);
+await nav(url+'inbox');
+
 const composeValues={from_address:'owner@studio.test',to:'guest@fixture.test',subject:'Draft subject',body:'Draft text'};
 await save(form('mail-compose',composeValues,{dataset:{mode:'new'}}),'draft');await nav(url+'drafts');assertCount('drafts',1,0);const draft=run('mail.rows[0].id');await act('',{mailId:draft});assert.match(html,/Draft subject/);
 const source=run('mail.detail');await save(form('mail-compose',{...composeValues,body:'Updated draft'},{_original:source,dataset:{mode:'edit'}}),'draft');assertCount('drafts',1,0);await act('',{mailId:draft});assert.match(html,/Updated draft/);await act('send-draft');await nav(url+'outbox');assert.equal(run('mail.rows.length'),1);assertCount('sent',0,0);assertNoBadge('outbox');await act('',{mailId:run('mail.rows[0].id')});assert.match(html,/Queued/);await act('cancel-send');assert.match(html,/Cancelled/);
