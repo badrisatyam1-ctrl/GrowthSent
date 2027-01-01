@@ -166,10 +166,17 @@ function emptyList(){
 function listPane(){
  return '<section class="thread-list" aria-label="Conversations"><div class="list-head"><div class="list-title"><h1>'+label(space)+'</h1><button class="iconbtn refresh-btn" data-act="refresh" aria-label="Refresh inbox" title="Refresh inbox">'+icon('refresh',18)+'</button></div><p>'+esc(DATA[space].description)+'</p><p class="mobile-project">'+esc(project().name)+'</p><div class="list-tabs" aria-label="Conversation status">'+['open','closed'].map(s=>'<button data-status="'+s+'" aria-pressed="'+(s===status)+'" class="'+(s===status?'on':'')+'">'+(s==='open'?'Open':'Closed')+'</button>').join('')+'</div></div><div class="rows" aria-busy="'+listBusy+'">'+(listError?'<div class="empty" role="alert"><p>'+esc(listError)+'</p><button class="button plain small" data-act="refresh">Retry</button></div>':listBusy&&!rows.length?'<div class="empty"><p>Loading conversations…</p></div>':rows.length?rows.map(t=>'<button class="thread '+(t.id===selected?'active':'')+'" data-thread="'+esc(t.id)+'" aria-pressed="'+(t.id===selected)+'"><span class="avatar '+cls(t.space)+'">'+esc(initials(t.name))+'</span><span class="thread-main"><span class="sender"><b>'+esc(who(t.name))+'</b></span><strong>'+esc(t.subject)+'</strong></span><span class="thread-meta"><time>'+esc(when(t.updated_at))+'</time></span><span class="thread-badge">'+badge(t.space)+'</span></button>').join(''):emptyList())+'</div>'+((hasMore||offset>0)?'<nav class="pager" aria-label="Conversation pages">'+(offset?'<button class="button plain small" data-act="prev">Previous</button>':'')+(rows.length?'<span aria-hidden="true">'+(offset+1)+'–'+(offset+rows.length)+'</span><span class="visually-hidden">Showing conversations '+(offset+1)+' to '+(offset+rows.length)+'</span>':'')+(hasMore?'<button class="button plain small" data-act="next">Next</button>':'')+'</nav>':'')+'</section>'
 }
+const replyCountText=(value,max)=>value.length+' / '+max+' characters';
+function updateReplyCount(el){
+ if(!el)return;
+ const max=el.getAttribute?.('maxlength'),hint=document.getElementById(el.getAttribute?.('aria-describedby')||'');
+ if(max&&hint)hint.textContent=replyCountText(el.value,max);
+}
 function supportComposer(t,imported,visitor){
  const mode=imported?'note':(composeModes.get(t.id)||'reply'),privateMode=mode==='note';
+ const countId=privateMode?'note-text-count':'reply-text-count';
  const choice=imported?'':'<div class="compose-tabs" role="group" aria-label="Message visibility">'+['reply','note'].map(k=>'<button type="button" data-compose="'+k+'" aria-pressed="'+(mode===k)+'">'+(k==='note'?'Private note':'Visitor reply')+'</button>').join('')+'</div>';
- return '<form id="reply" data-mode="'+mode+'" class="reply '+(privateMode?'private-mode':'')+'">'+choice+'<label for="reply-text">'+(privateMode?'Internal note':'Reply to '+esc(visitor))+'</label><textarea id="reply-text" name="body" rows="2" required maxlength="8000" placeholder="'+(privateMode?'Write an internal note…':'Write a reply…')+'">'+esc(drafts.get(draftKey(pid,t.id,mode))||'')+'</textarea><p role="alert" class="form-err"></p><div><small>'+icon('privacy',14)+' '+(privateMode?'Only your support desk can see this.':'Visible to the visitor in this conversation.')+'</small><button type="submit" class="button primary small">'+(privateMode?'Add internal note':'Send reply')+'</button></div></form>'
+ return '<form id="reply" data-mode="'+mode+'" class="reply '+(privateMode?'private-mode':'')+'">'+choice+'<label for="reply-text">'+(privateMode?'Internal note':'Reply to '+esc(visitor))+'</label><textarea id="reply-text" name="body" rows="2" required maxlength="8000" aria-describedby="'+countId+'" placeholder="'+(privateMode?'Write an internal note…':'Write a reply…')+'">'+esc(drafts.get(draftKey(pid,t.id,mode))||'')+'</textarea><small id="'+countId+'" class="reply-count"></small><p role="alert" class="form-err"></p><div><small>'+icon('privacy',14)+' '+(privateMode?'Only your support desk can see this.':'Visible to the visitor in this conversation.')+'</small><button type="submit" class="button primary small">'+(privateMode?'Add internal note':'Send reply')+'</button></div></form>'
 }
 function moveForm(t){return '<form id="move-ticket" class="move-ticket"><label>Space <select name="space">'+['general','apps','billing','privacy','bugs'].map(k=>opt(k,label(k),t.space===k)).join('')+'</select></label><button class="button plain small" type="submit">Move</button><small class="form-err" role="alert"></small></form>'}
 function reader(){
@@ -190,10 +197,11 @@ function paint(){
    missing:()=>block('Mailbox unavailable','<p>This project is not available to the signed-in account.</p><a class="button plain small" href="#projects">Back to projects</a>')};
  document.title=(view==='mail'?mailFolders[mail.folder]+' · Mail · '+project().name:view==='box'?(space==='setup'?'Widget setup':label(space))+' · '+project().name:view==='projects'?'Projects':view==='login'?'Sign in':'Private support inbox')+' | GrowthSent';
  root.innerHTML=(pages[view]||pages.home)();
- if(view==='mail')syncMailSelection()
+ if(view==='mail')syncMailSelection();
+ if(view==='box')updateReplyCount(document.getElementById('reply-text'))
 }
 function paintList(){if(view!=='box')return;const old=root.querySelector('.thread-list');if(old)old.outerHTML=listPane()}
-function paintReader(){if(view!=='box')return;const old=root.querySelector('.reader');if(old)old.outerHTML=reader();root.querySelector('.desk')?.classList.toggle('reading',reading)}
+function paintReader(){if(view!=='box')return;const old=root.querySelector('.reader');if(old)old.outerHTML=reader();root.querySelector('.desk')?.classList.toggle('reading',reading);updateReplyCount(document.getElementById('reply-text'))}
 function active(b,projectId){return b===epoch&&view==='box'&&pid===projectId}
 async function navigate(){
  const e=++epoch;resetBox();document.querySelectorAll('dialog[open]').forEach(d=>d.close());const route=location.hash.slice(1).split('/');
@@ -292,7 +300,7 @@ async function signout(button){
 }
 document.addEventListener('submit',e=>{if(['login','project-form','reply','move-ticket'].includes(e.target.id)){e.preventDefault();saveForm(e.target)}});
 document.addEventListener('change',e=>{if(e.target.id==='project-switch')go(dest(e.target.value,space))});
-document.addEventListener('input',e=>{if(e.target.id==='project-search'){filterProjects(e.target.value);return}if(e.target.id==='reply-text'&&data){const mode=e.target.form.dataset.mode;drafts.set(draftKey(pid,data.id,mode),e.target.value);return}if(e.target.id!=='search')return;query=e.target.value;offset=0;clearTimeout(searchTimer);++listRun;++detailRun;selected='';data=null;listBusy=true;listError=detailError='';rows=[];hasMore=false;reading=false;paintList();paintReader();searchTimer=setTimeout(()=>loadList(),170)});
+document.addEventListener('input',e=>{if(e.target.id==='project-search'){filterProjects(e.target.value);return}if(e.target.id==='reply-text'&&data){const mode=e.target.form.dataset.mode;drafts.set(draftKey(pid,data.id,mode),e.target.value);updateReplyCount(e.target);return}if(e.target.id!=='search')return;query=e.target.value;offset=0;clearTimeout(searchTimer);++listRun;++detailRun;selected='';data=null;listBusy=true;listError=detailError='';rows=[];hasMore=false;reading=false;paintList();paintReader();searchTimer=setTimeout(()=>loadList(),170)});
 document.addEventListener('click',async e=>{
  const link=e.target.closest('a[href^="#"]');
  if(drawer&&link&&link.hash===location.hash){root.querySelector('.close-nav')?.click();return}
